@@ -11,6 +11,7 @@
 #   STAGES       gen,sim (default), gen, or sim
 #   stage gen:   GEN_IMAGE   the BdNMC JAX image (RobMina/BdNMC gpu/containers/bdnmc-jax.def)
 #                CARD        a BdNMC parameter card;  BDNMC_NOVA_CONFIG  the detector-frame configuration (private)
+#                            (the card's particle_list_file directories are bound into the image)
 #                TRIALS, CHANNEL, GPU (1: pass --nv), PRECISION (float32 | float64), BIND (extra -B paths)
 #                BDNMC_NOVA_SRC  a bdnmc-nova checkout as the job sees it (default: the one holding this script)
 #   stage sim:   NOVA_SETUP  the NOvASoft setup command (from the experiment's own documentation)
@@ -42,6 +43,13 @@ if [ -n "$GEN" ]; then
     : "${GEN_IMAGE:?}" "${CARD:?}" "${BDNMC_NOVA_CONFIG:?}"
     HERE=${BDNMC_NOVA_SRC:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
     B="-B $OUT,$HERE,$(dirname "$CARD"),$(dirname "$BDNMC_NOVA_CONFIG")${BIND:+,$BIND}"
+    # meson lists (particle_list_file; a relative path is read from the working directory, as stock reads it): readable
+    # here, and their directories bound into the image
+    while read -r f; do
+        case $f in /*) ;; *) f=$PWD/$f ;; esac
+        [ -f "$f" ] && [ -r "$f" ] || { echo "particle_list_file not readable at this site: $f" >&2; exit 3; }
+        B="$B,$(dirname "$f")"
+    done < <(awk '$1 == "particle_list_file" && NF > 1 {print $2}' "$CARD")
     echo "==== $(date +%T) stage 1: BdNMC (JAX port) in $GEN_IMAGE"
     apptainer exec ${GPU:+--nv} $B --env BDNMC_JAX_PRECISION="${PRECISION:-float32}" --env PYTHONPATH="$HERE" \
         "$GEN_IMAGE" python -m bdnmc_nova.generate "$CARD" --out "$OUT/events.txt" --config "$BDNMC_NOVA_CONFIG" \

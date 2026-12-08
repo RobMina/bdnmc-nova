@@ -4,7 +4,8 @@
 hep-endpoints moves a job script to a site, runs it and brings its output directory back (Slurm over SSH, Fermilab
 EAF, FNAL grid through jobsub); the site settings are its `HEPEP_*` variables or keyword arguments. This module:
 - `JobSpec.script()`: data/two_stage.sh with its inputs set and the card and the frame configuration embedded, so
-  the job needs only the two images, a bdnmc-nova checkout and the simulation FCL at the site; it writes to the
+  the job needs only the two images, a bdnmc-nova checkout, the simulation FCL and any meson lists the card reads
+  (`particle_list_file`, absolute paths at the site, bound into the generation image) at the site; it writes to the
   endpoint's output directory (`$BDNMC_OUT`) and keeps its inputs in the job directory (`$BDNMC_JOB_DIR`). The
   stages can run as separate jobs at separate sites (`stages`): generation where the GPU is, the simulation where
   NOvASoft is, with the first job's HEPEVT file (`events_text`), the simulation FCL (`nova_fcl_text`) and the
@@ -33,6 +34,24 @@ HANDLE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 VAR_PREFIX, JOB_PREFIX = "BDNMC", "bdnmcnova"
 DELIMS = ("BDNMC_CARD_EOF", "BDNMC_CONFIG_EOF", "BDNMC_EVENTS_EOF", "BDNMC_FCL_EOF", "BDNMC_DUMP_EOF")
 STAGES = ("gen,sim", "gen", "sim")
+
+
+def site_lists(card_text, overrides=None):
+    """The card's particle_list_file paths, which the job reads at the site and binds into the generation image
+    (data/two_stage.sh reads them from the embedded card): refused unless absolute (the job does not run where the
+    card was written) and free of ',' and ':' (apptainer -B separators). The configuration may not override them,
+    since the job binds the card's own paths."""
+    from .generate import particle_lists
+    if "particle_list_file" in (overrides or {}):
+        raise ValueError("card_overrides sets particle_list_file: put the list's path at the site in the card")
+    paths = particle_lists(card_text)
+    for p in paths:
+        if not p.startswith("/"):
+            raise ValueError(f"particle_list_file {p}: give the list's absolute path at the site (the job does not "
+                             "run where the card was written)")
+        if "," in p or ":" in p:
+            raise ValueError(f"particle_list_file {p}: ',' and ':' cannot be bound into the image (apptainer -B)")
+    return paths
 
 
 @dataclass
@@ -88,7 +107,8 @@ class JobSpec:
         if self.sim and self.cvmfsexec and not self.nova_image:
             raise ValueError("cvmfsexec runs the simulation in nova_image: set it (it may be on CVMFS)")
         if self.gen:
-            json.loads(self.config_text)  # a configuration that does not parse fails here, not in the job
+            cfg = json.loads(self.config_text)  # a configuration that does not parse fails here, not in the job
+            site_lists(self.card_text, cfg.get("card_overrides", {}))
         elif bool(self.events_text.strip()) == bool(self.events):
             raise ValueError("a simulation-only job needs events_text or events (a generation job's events.txt)")
         if any(d in t for d in DELIMS for t in (self.card_text, self.config_text, self.events_text,

@@ -120,6 +120,19 @@ python jobs/check_hepevt.py results/<sim>/out/events.txt results/<sim>/out/prima
 The configuration file is described in `bdnmc_nova/config.py`. Precision: float32 by default (the port's default),
 `PRECISION=float64` in the job or `BDNMC_JAX_PRECISION=float64` for float64.
 
+### Meson lists
+
+A card can take its meson parents from lists (`production_distribution particle_list`, one `particle_list_file` per
+channel, e.g. the beamline simulation's pi0 and eta lists).
+- **`generate`:** reads them as stock does (a relative path from the working directory). It stops before the port
+  starts if a list cannot be read, and records each list's path and size in the summary.
+- **Jobs:** the lists stay at the site; they are too large to embed. In a card for `jobspec`, give each list's absolute
+  path as the job sees it, without `,` or `:`. The configuration may not override `particle_list_file`.
+  `two_stage.sh` checks that every list the card names is readable, and binds its directory into the generation
+  image.
+- **Image:** cards with more than one production channel (pi0 and eta lists together) need a JAX port from fork
+  commit `9175cf2` on; older images refuse them ("exactly one production channel").
+
 ## Status
 
 - **First version (2026-10-31):** frame, HEPEVT writer, generation CLI and tests (laptop CPU).
@@ -141,8 +154,17 @@ The configuration file is described in `bdnmc_nova/config.py`. Precision: float3
 - **Tested offline only:** the `jobsub` endpoint path (simulation alone, events embedded) and the single-job mode
   (`--stages gen,sim`, both stages on the GPU node). A simulation-only grid job submitted through `jobsub`
   received its job id and was cancelled before it ran.
-- **Next:** a comparison with the existing NOvA chain's HEPEVT files for the same card; g4numi meson lists
-  instead of BMPT; the in-process mode.
+- **Meson lists (2026-12-08):** `generate` ran on beamline-simulation meson-list cards on one NVIDIA RTX A6000, through
+  the frame configuration as a job runs it (fork `4a53382` on the image, float32 and float64, 2^26 trials):
+  - **Cards:** one eta-list card, and one card with pi0 and eta lists together. Each took 10-40 s, with 12,700-19,100
+    DM scatters.
+  - **Prediction:** within 1.1 % of 8 stock weighted runs, inside 1.5 sigma. pi0+eta at 12 MeV: float32 +0.80 %,
+    float64 -1.06 %. eta at 50 MeV: float32 -0.04 %, float64 +0.15 %. Stock's unweighted prediction comes out 1-4 %
+    high on these cards, against 0.4 % on the validation cards, because its running pMax keeps growing on these lists.
+  - **Distributions:** 40 two-sample KS tests against 50,000-event stock runs (E_e, theta_e, E_chi, vertex,
+    parent): smallest p 0.0034, three below 0.03.
+  - **The older image:** `0dfc3e3` ran the eta card and refused the pi0+eta card.
+- **Next:** a comparison with the existing NOvA chain's HEPEVT files for the same card; the in-process mode.
 
 ## Tests
 

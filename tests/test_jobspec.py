@@ -225,3 +225,39 @@ def test_generation_on_gpu_then_simulation_on_cpu_after_it(tmp_path):
     assert "export CVMFSEXEC=/site/cvmfsexec" in body and "export STAGES=sim" in body
     with pytest.raises(ValueError):  # embedded and at-the-site events together
         spec(stages="sim", events="/x/events.txt", events_text=EVENTS)
+
+
+def test_particle_lists_must_be_site_paths():
+    ok = "model Dark_Photon\nparticle_list_file /site/lists/pi0.dat\nparticle_list_file /site/lists/eta.dat\n"
+    assert jobspec.site_lists(ok) == ["/site/lists/pi0.dat", "/site/lists/eta.dat"]
+    spec(card_text=ok)
+    for bad in ("lists/pi0.dat", "/site/a,b/pi0.dat", "/site/a:b/pi0.dat"):
+        with pytest.raises(ValueError, match="particle_list_file"):
+            spec(card_text=f"model Dark_Photon\nparticle_list_file {bad}\n")
+    cfg = json.loads(CONFIG) | {"card_overrides": {"particle_list_file": "/site/other.dat"}}
+    with pytest.raises(ValueError, match="card_overrides"):
+        spec(card_text=ok, config_text=json.dumps(cfg))
+
+
+def test_job_binds_the_lists_and_stops_without_them(tmp_path):
+    # the generation stage binds each list's directory into the image; a list missing at the site stops the job
+    # before the image starts
+    import subprocess as sp
+    bindir, log = tmp_path / "bin", tmp_path / "apptainer.log"
+    bindir.mkdir()
+    (bindir / "apptainer").write_text(f"#!/bin/sh\necho \"$*\" >> {log}\n" + STUB_OUT)
+    (bindir / "apptainer").chmod(0o755)
+    local_endpoint(tmp_path, bindir)
+    lists = tmp_path / "site_lists"
+    lists.mkdir()
+    (lists / "pi0.dat").write_text("1 0 2 3\n")
+    card = f"model Dark_Photon\nparticle_list_file {lists}/pi0.dat\n"
+    gen_only = dict(nova_image="", nova_setup="", nova_fcl="", stages="gen")
+    jobspec.submit(spec(handle="with-list", card_text=card, **gen_only), "local-test")
+    (gen,) = log.read_text().splitlines()
+    assert f",{lists} --env" in gen  # the last -B entry, before the image's options
+    log.unlink()
+    (lists / "pi0.dat").unlink()
+    with pytest.raises(sp.CalledProcessError):
+        jobspec.submit(spec(handle="list-gone", card_text=card, **gen_only), "local-test")
+    assert not log.exists()
