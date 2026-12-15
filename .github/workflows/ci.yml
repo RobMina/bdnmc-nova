@@ -1,4 +1,5 @@
-# Tests on CPU against the JAX port at the head of RobMina/BdNMC gpu-port (weekly as well, to catch changes there),
+# Tests on CPU against the pinned JAX port commit (pyproject.toml); weekly and on demand also against the head of
+# RobMina/BdNMC gpu-port (job port-head, to catch changes there before the pin is bumped),
 # and a syntax check of the job and container scripts. The NOvASoft stage needs the experiment's image and CVMFS
 # and is not run here.
 name: CI
@@ -41,3 +42,19 @@ jobs:
               -- . ':!.github/workflows/ci.yml'; then
             echo "site path or private pointer found" >&2; exit 1
           fi
+
+  port-head:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install with the port at the head of gpu-port
+        run: |
+          python -m pip install -e '.[test]'
+          python -m pip install --force-reinstall --no-deps 'bdnmc-jax @ git+https://github.com/RobMina/BdNMC.git@gpu-port#subdirectory=gpu'
+      - name: Tests
+        run: python -m pytest -q

@@ -45,7 +45,7 @@ events embedded; no `--nova-image`: NOvASoft runs in the job's own environment).
 ## Use
 
 ```bash
-pip install -e .            # pulls bdnmc-jax from RobMina/BdNMC (branch gpu-port)
+pip install -e .            # pulls bdnmc-jax from RobMina/BdNMC (a pinned commit on gpu-port)
 ```
 
 ```bash
@@ -172,5 +172,6 @@ channel, e.g. the beamline simulation's pi0 and eta lists).
 python -m pytest
 ```
 
-CI (`.github/workflows/ci.yml`) runs them on every push and pull request and weekly, against the head of the
-port's `gpu-port` branch.
+CI (`.github/workflows/ci.yml`) runs them on every push and pull request against the pinned port commit, and
+weekly (job `port-head`) against the head of the port's `gpu-port` branch, so a change there shows up before the pin
+is bumped.
