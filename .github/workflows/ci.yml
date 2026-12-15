@@ -55,6 +55,7 @@ jobs:
       - name: Install with the port at the head of gpu-port
         run: |
           python -m pip install -e '.[test]'
-          python -m pip install --force-reinstall --no-deps 'bdnmc-jax @ git+https://github.com/RobMina/BdNMC.git@gpu-port#subdirectory=gpu'
+          # without --no-deps, so a dependency added on the branch is installed too
+          python -m pip install --force-reinstall 'bdnmc-jax @ git+https://github.com/RobMina/BdNMC.git@gpu-port#subdirectory=gpu'
       - name: Tests
         run: python -m pytest -q

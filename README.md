@@ -172,6 +172,6 @@ channel, e.g. the beamline simulation's pi0 and eta lists).
 python -m pytest
 ```
 
-CI (`.github/workflows/ci.yml`) runs them on every push and pull request against the pinned port commit, and
-weekly (job `port-head`) against the head of the port's `gpu-port` branch, so a change there shows up before the pin
-is bumped.
+CI (`.github/workflows/ci.yml`) runs them on every push to main and every pull request against the pinned port
+commit, and weekly or when started by hand (job `port-head`, `workflow_dispatch`) against the head of the port's
+`gpu-port` branch, so a change there shows up before the pin is bumped.
